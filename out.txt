@@ -1,0 +1,10 @@
+\documentclass[a4paper,20pt]{article}
+\usepackage{extsizes}
+\usepackage[utf8]{inputenc}
+\usepackage[T2A]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{geometry}
+\geometry{left=2cm, right=2cm, top=2cm, bottom=2cm}
+\begin{document}
+$\frac{( ( ( 5 ) \cdot ( x ) ) + ( 3 ) ) }{( ( ( 2 ) \cdot ( x ) ) + \frac{( 7 ) }{( x ) }) }$
+\end{document}
