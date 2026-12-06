@@ -16,10 +16,12 @@
 
 #define ONE (TreeNode_t*)1
 
-#define OPERATORS_AMOUNT 4
+#define OPERATORS_AMOUNT 5
 #define VARIABLES_AMOUNT 1
 
 #define X_ORD 0
+
+#define MESSAGES_AMOUNT 6
 
 enum {
     NOT_FOUND = -1,
@@ -36,6 +38,23 @@ enum {
     VAR_T = 0,
     OP_T = 1,
     NUM_T = 2
+};
+
+enum {
+    TEX_BEGIN = 0,
+    TEX_END = 1,
+    TEX_EXP = 2,
+    TEX_ALL = 3,
+    TEX_MES = 4,
+    TEX_D_EXP = 5
+};
+
+enum {
+    IND_PLUS = 0,
+    IND_MINUS = 1,
+    IND_MULTIPLY = 2,
+    IND_DIVIDE = 3,
+    IND_POW = 4
 };
 
 typedef struct{
@@ -66,15 +85,15 @@ typedef struct{
     char var_sym;
 }variable_t;
 
-TreeNode_t *CreateNode(node_arg arg);
-void SetRoot(Tree *tree, TreeNode_t *node);
-void DumpNode(TreeNode_t *node);
-void DestroyTree(Tree *tree);
-void LinkLeft(TreeNode_t *node, TreeNode_t *l_node);
-void LinkRight(TreeNode_t *node, TreeNode_t *r_node);
-void NodeGraphicDump(TreeNode_t *node, const char *file_name);
-void GetSubTreeDepth(TreeNode_t *node, int32_t depth, int32_t* max_depth);
-void TreeGDToNewFile(TreeNode_t *node);
+TreeNode_t *CreateNode(node_arg arg); //+
+void SetRoot(Tree *tree, TreeNode_t *node); //-
+void DumpNode(TreeNode_t *node); //-
+void DestroyTree(Tree *tree); //+
+void LinkLeft(TreeNode_t *node, TreeNode_t *l_node); //+
+void LinkRight(TreeNode_t *node, TreeNode_t *r_node); //+
+void NodeGraphicDump(TreeNode_t *node, const char *file_name); //-
+void GetSubTreeDepth(const TreeNode_t *node, int32_t depth, int32_t* max_depth); //-
+void TreeGDToNewFile(TreeNode_t *node); //-
 void SetDOTFileName(char *file_name, time_t now);
 char *SystemCallArg(const char *dot_file, const char *svg_file);
 void PrefixOutFile(const TreeNode_t *node, const char *output_file);
@@ -85,10 +104,16 @@ TreeNode_t *UnlinckLeft(TreeNode_t *node);
 TreeNode_t *UnlinckRight(TreeNode_t *node);
 int CountStringsAndSetEnds(char* str, int size);
 node_arg DeterminateType(const char *value);
-void CreateFLatexDump(TreeNode_t *node, const char *file_name);
-double CalculateNode(TreeNode_t *node);
-double CalculateExpression(TreeNode_t *node, int32_t operator_type);
+void CreateFLatexDump(TreeNode_t *node, const char *file_name, int32_t mode, const char *open_mode);
+TreeNode_t *CalculateNode(TreeNode_t *node);
+TreeNode_t *CalculateExpression(TreeNode_t *node, int32_t operator_type);
 double CalculateTree(Tree *tree);
+Tree CopyTree(Tree *tree);
 void DiffTree(Tree *tree);
+void EasyDiffTree();
+void PrintMesFLatexDump(const char *file_name, const char *open_mode, const char *mes);
+void SetsrandSeed();
+char *GetFunMessage();
+char *GetNormMessage();
 
 #endif
