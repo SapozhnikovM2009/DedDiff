@@ -6,7 +6,9 @@
 #include <time.h>
 
 
-#define FILE_NAME_LENGTH 26
+
+
+#define FILE_NAME_LENGTH 50
 #define MAX_VAL_SIZE 1000
 #define MAX_SP_SIZE "999"
 
@@ -57,6 +59,26 @@ enum {
     IND_POW = 4
 };
 
+enum {
+    NOT_NEED = 0,
+    NEED = 1
+};
+
+enum {
+    NOT_SIMPLIFIED = 0,
+    SIMPLIFIED = 1
+};
+
+#define _DL DiffNode(node->left)
+#define _DR DiffNode(node->right)
+#define _CL CopyNodes(node->left)
+#define _CR CopyNodes(node->right)
+#define _ADD(l_node, r_node) CreateNodeLR(IND_PLUS, OP_T, l_node, r_node)
+#define _MUL(l_node, r_node) CreateNodeLR(IND_MULTIPLY, OP_T, l_node, r_node)
+#define _MINUS(l_node, r_node) CreateNodeLR(IND_MINUS, OP_T, l_node, r_node)
+#define _DIV(l_node, r_node) CreateNodeLR(IND_DIVIDE, OP_T, l_node, r_node)
+#define _POW(l_node, r_node) CreateNodeLR(IND_POW, OP_T, l_node, r_node)
+
 typedef struct{
     double value;
     int32_t arg_type;
@@ -85,7 +107,8 @@ typedef struct{
     char var_sym;
 }variable_t;
 
-TreeNode_t *CreateNode(node_arg arg); //+
+TreeNode_t *CreateNode(double value, int32_t arg_type); //+
+TreeNode_t *CreateNodeLR(double value, int32_t arg_type, TreeNode_t *left, TreeNode_t *right);
 void SetRoot(Tree *tree, TreeNode_t *node); //-
 void DumpNode(TreeNode_t *node); //-
 void DestroyTree(Tree *tree); //+
@@ -105,15 +128,19 @@ TreeNode_t *UnlinckRight(TreeNode_t *node);
 int CountStringsAndSetEnds(char* str, int size);
 node_arg DeterminateType(const char *value);
 void CreateFLatexDump(TreeNode_t *node, const char *file_name, int32_t mode, const char *open_mode);
-TreeNode_t *CalculateNode(TreeNode_t *node);
+TreeNode_t *CalculateNode(TreeNode_t *node); // !!! НЕ ЗАБУДЬ ПРИСВАИВАТЬ, ЭТА ФУНКЦИЯ СОЗДАЁТ НОВЫЙ УЗЕЛ !!!
 TreeNode_t *CalculateExpression(TreeNode_t *node, int32_t operator_type);
 double CalculateTree(Tree *tree);
 Tree CopyTree(Tree *tree);
-void DiffTree(Tree *tree);
+TreeNode_t *DiffTree(Tree *tree);
 void EasyDiffTree();
 void PrintMesFLatexDump(const char *file_name, const char *open_mode, const char *mes);
 void SetsrandSeed();
 char *GetFunMessage();
 char *GetNormMessage();
+int32_t SimplifyConst(TreeNode_t *node);
+int32_t VerifyNode(TreeNode_t *node);
+int32_t SimplifyNeutElem(TreeNode_t *node, TreeNode_t *parent, Tree *tree);
+void SimplifyExp(Tree *tree);
 
 #endif

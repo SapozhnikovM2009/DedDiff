@@ -9,7 +9,7 @@
 // example: ./differentiator --diff -i in.expr -e explanations.pdf --var x=34 --var y=32 --diffvar x
 
 // TODO:
-// build script
+// build script DONE
 
 // TODO:
 // рекурсивный спуск
@@ -26,16 +26,15 @@
 
 int main() {
     Tree tree = {};
-    ReadPrefixFromFile(&tree, "expression.txt");
+    ReadPrefixFromFile(&tree, "expression2.txt");
     // CreateFLatexDump(tree.root, "out.txt");
 
     //printf("%lg\n", CalculateTree(&tree));
-    DiffTree(&tree);
+    Tree diff_tree = {.root = DiffTree(&tree)};
     // DumpNode(tree.root);
     //PrefixOutFile(tree.root, "expression.txt");
-    //
-    TreeGDToNewFile(tree.root);
+
     //DumpNode(diff_tree.root);
     DestroyTree(&tree);
-    //DestroyTree(&diff_tree);
+    DestroyTree(&diff_tree);
 }
