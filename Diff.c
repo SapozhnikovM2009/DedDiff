@@ -9,9 +9,6 @@
 // example: ./differentiator --diff -i in.expr -e explanations.pdf --var x=34 --var y=32 --diffvar x
 
 // TODO:
-// build script DONE
-
-// TODO:
 // рекурсивный спуск
 
 // TODO:
@@ -23,18 +20,48 @@
 
 // NOTE: в целом задумываться о проектировании интерфейсов до их написания
 
+// TODO: /0 ИСПРАВИТЬ, ln(-1)
 
-int main() {
+int main(int argc, char **argv) {
+    if (argc != 3) {
+        fprintf(stderr, "Usage: ./test in.txt out.txt\n");
+        return 1;
+    }
     Tree tree = {};
-    ReadPrefixFromFile(&tree, "expression2.txt");
-    // CreateFLatexDump(tree.root, "out.txt");
+    ReadPrefixFromFile(&tree, argv[1]);
+    
+    if (tree.root == NULL) {
+        return ERROR_OUTPUT;
+    }
+    
+    TreeGDToNewFile(tree.root);
 
-    //printf("%lg\n", CalculateTree(&tree));
-    Tree diff_tree = {.root = DiffTree(&tree)};
-    // DumpNode(tree.root);
-    //PrefixOutFile(tree.root, "expression.txt");
+    FILE *tex_dump_file = fopen(argv[2], "w");
+    
+    CreateFLatexDump(tree.root, tex_dump_file, TEX_BEGIN);
+    fprintf(tex_dump_file, "Задание: найти:\n");
+    CreateFLatexDump(tree.root, tex_dump_file, TEX_D_EXP);
 
-    //DumpNode(diff_tree.root);
+    Tree diff_tree = {.root = DiffTree(&tree, tex_dump_file)};
+    if (diff_tree.root == NULL) {
+        DestroyTree(&tree);
+        return ERROR_OUTPUT;
+    }
+
+    fprintf(tex_dump_file, "Получим:\n");
+    CreateFLatexDump(diff_tree.root, tex_dump_file, TEX_EXP);
+
+    fprintf(tex_dump_file, "Упростим:\n");
+    if (SimplifyExp(&diff_tree) == ERROR_OUTPUT) {
+        DestroyTree(&tree);
+        DestroyTree(&diff_tree);
+        return -1;
+    }
+    CreateFLatexDump(diff_tree.root, tex_dump_file, TEX_EXP);
+    CreateFLatexDump(diff_tree.root, tex_dump_file, TEX_END);
+
     DestroyTree(&tree);
     DestroyTree(&diff_tree);
+
+    return 0;
 }

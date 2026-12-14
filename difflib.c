@@ -1,5 +1,7 @@
 #include "oneginlib.h"
 #include "difflib.h"
+#include "Simplify.h"
+#include "differentiate.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,11 +13,15 @@
 
 
 const operator_t operators_data[OPERATORS_AMOUNT] = {
-    {IND_PLUS, '+', 2},
-    {IND_MINUS, '-', 2},
-    {IND_MULTIPLY, '*', 2},
-    {IND_DIVIDE, '/', 2},
-    {IND_POW, '^', 2}
+    {IND_PLUS, '+', 2, "+", &SimplPLUS, &DiffPLUS},
+    {IND_MINUS, '-', 2, "-", &SimplMINUS, &DiffMINUS},
+    {IND_MULTIPLY, '*', 2, "*", &SimplMUL, &DiffMUL},
+    {IND_DIVIDE, '/', 2, "/", &SimplDIV, &DiffDIV},
+    {IND_POW, '^', 2, "^", &SimplPOW, &DiffPOW},
+    {IND_SIN, 's', 1, "sin", NULL, &DiffSIN},
+    {IND_COS, 'c', 1, "cos", NULL, &DiffCOS},
+    {IND_LN, 'l', 1, "ln", NULL, &DiffLN},
+    {IND_KALINICH, 'k', 1, "Kalinichenko", &SimplKALINICH, &DiffKALINICH}
 };
 
 const variable_t variables_data[VARIABLES_AMOUNT] = {
@@ -118,13 +124,14 @@ void DumpNode(TreeNode_t *node) {
     if (node->arg.arg_type == NUM_T) printf("Value: %lg\nType: NUM_T\n", node->arg.value);
     if (node->arg.arg_type == VAR_T) printf("Value: %c\nType: VAR_T\n", variables_data[(int)node->arg.value].var_sym);
     if (node->arg.arg_type == OP_T) printf("Value: %c\nType: OP_T\n", operators_data[(int)node->arg.value].op_sym);
+    if (node->arg.arg_type == ERROR_T) printf("Value: %lg\nType: ERROR_T\n", node->arg.value);
     printf("Left: %p\n", node->left);
     printf("Right: %p\n", node->right);
     for (int i = 0; i < 30; i++) printf("-");
     printf("\n");
 }
 
-static void DestroyNode(TreeNode_t *node) {
+void DestroyNode(TreeNode_t *node) {
     if (node == NULL) return;
     DestroyNode(node->left);
     DestroyNode(node->right);
@@ -359,6 +366,13 @@ static TreeNode_t *ReadPrefixMakeTree(char **data, uint32_t *index) {
         data[*index][strlen(data[*index]) - 1] = '\0';
 
         node_arg arg = DeterminateType(data[*index] + 1);
+
+        if (arg.arg_type == ERROR_T) {
+            fprintf(stderr, "Can't determinate type of <%s>\n", data[*index] + 1);
+            //(*index)+=2;
+            return NULL;
+        }
+
         TreeNode_t *node = CreateNode(arg.value, arg.arg_type);
         (*index)++;
         buff_p = data[*index];
@@ -496,15 +510,21 @@ void PostfixOutFile(const TreeNode_t *node, const char *output_file) {
 }
 
 node_arg DeterminateType(const char *value) {
+
     double val = 0;
     if (sscanf(value, "%lg", &val) == 1) {
         node_arg arg = {val, NUM_T};
         return arg;
     }
-    if (strlen(value) != 1) {
-        node_arg arg = {NAN, ERROR_T};
-        return arg;
+    
+    for (int i = 0; i < OPERATORS_AMOUNT; i++) {
+        if (value[0] == operators_data[i].op_sym || strcmp(value, operators_data[i].full_op) == 0) {
+            //printf("%d %s\n", operators_data[i].op_num, value);
+            node_arg arg = {operators_data[i].op_num, OP_T};
+            return arg;
+        }
     }
+
     for (int i = 0; i < VARIABLES_AMOUNT; i++) {
         if (value[0] == variables_data[i].var_sym) {
             node_arg arg = {i, VAR_T};
@@ -512,12 +532,6 @@ node_arg DeterminateType(const char *value) {
         }
     }
     
-    for (int i = 0; i < OPERATORS_AMOUNT; i++) {
-        if (value[0] == operators_data[i].op_sym) {
-            node_arg arg = {operators_data[i].op_num, OP_T};
-            return arg;
-        }
-    }
     node_arg arg = {NAN, ERROR_T};
     return arg;
 }
@@ -527,35 +541,53 @@ node_arg DeterminateType(const char *value) {
 // }
 
 static void InfixTexPrintFile(const TreeNode_t *node, FILE *out_file, int16_t bracket_need) {
+    if (node == NULL) return;
     if (node->arg.arg_type == OP_T && operators_data[(int)node->arg.value].op_sym == '/') {
         fprintf(out_file, "\\frac{");
-        if (node->left != NULL) {
-            InfixTexPrintFile(node->left, out_file, NOT_NEED);
-        }
+        InfixTexPrintFile(node->left, out_file, NOT_NEED);
         fprintf(out_file, "}{");
-        if (node->right != NULL) {
-            InfixTexPrintFile(node->right, out_file, NOT_NEED);
-        }
+        InfixTexPrintFile(node->right, out_file, NOT_NEED);
         fprintf(out_file, "}");
     }
     else if (node->arg.arg_type == OP_T && operators_data[(int)node->arg.value].op_sym == '^') {
-        if (node->left != NULL) {
-            InfixTexPrintFile(node->left, out_file, NEED);
-        }
+        InfixTexPrintFile(node->left, out_file, NEED);
         fprintf(out_file, "^{");
-        if (node->right != NULL) {
-            InfixTexPrintFile(node->right, out_file, NOT_NEED);
-        }
+        InfixTexPrintFile(node->right, out_file, NOT_NEED);
         fprintf(out_file, "}");
+    }
+    else if (node->arg.arg_type == OP_T && (operators_data[(int)node->arg.value].op_sym == 's' || operators_data[(int)node->arg.value].op_sym == 'c' || operators_data[(int)node->arg.value].op_sym == 'l')) {
+        fprintf(out_file, "\\%s(", operators_data[(int)node->arg.value].full_op);
+        InfixTexPrintFile(node->left, out_file, NEED);
+        fprintf(out_file, ")");
     }
     else {
         if ((node->left != NULL || node->right != NULL) && bracket_need == NEED) fprintf(out_file, "( ");
         if (node->left != NULL) {
-            if (node->arg.arg_type == OP_T && node->arg.value == IND_PLUS) InfixTexPrintFile(node->left, out_file, NOT_NEED);
-            else InfixTexPrintFile(node->left, out_file, NEED);
+            if (node->arg.arg_type == OP_T) {
+                if (node->arg.value == IND_PLUS || node->arg.value == IND_MINUS) {
+                    InfixTexPrintFile(node->left, out_file, NOT_NEED);
+                }
+                else if (node->arg.value == IND_MULTIPLY) {
+                    if (node->left->arg.arg_type == OP_T && node->left->arg.value == IND_MULTIPLY) {
+                        InfixTexPrintFile(node->left, out_file, NOT_NEED);
+                    }
+                    else {
+                        InfixTexPrintFile(node->left, out_file, NEED);
+                    }
+                }
+                else {
+                    InfixTexPrintFile(node->left, out_file, NEED);
+                }
+            }
+            else {
+                InfixTexPrintFile(node->left, out_file, NEED);
+            }
         }
         if (node != NULL) {
-            if (node->arg.arg_type == NUM_T) fprintf(out_file, "%lg ", node->arg.value);
+            if (node->arg.arg_type == NUM_T) {
+                if (node->arg.value >= 0) fprintf(out_file, "%lg ", node->arg.value);
+                if (node->arg.value < 0) fprintf(out_file, "(%lg) ", node->arg.value);
+            }
             if (node->arg.arg_type == VAR_T) {
                 fprintf(out_file, "%c ", variables_data[(int)node->arg.value].var_sym);
             }
@@ -569,14 +601,41 @@ static void InfixTexPrintFile(const TreeNode_t *node, FILE *out_file, int16_t br
             }
         }
         if (node->right != NULL) {
-            if (node->arg.arg_type == OP_T && node->arg.value == IND_PLUS) InfixTexPrintFile(node->right, out_file, NOT_NEED);
-            else InfixTexPrintFile(node->right, out_file, NEED);
+            if (node->arg.arg_type == OP_T) {
+                if (node->arg.value == IND_PLUS) {
+                    InfixTexPrintFile(node->right, out_file, NOT_NEED);
+                }
+                else if (node->arg.value == IND_MULTIPLY) {
+                    if (node->right->arg.arg_type == OP_T && node->right->arg.value == IND_MULTIPLY) {
+                        InfixTexPrintFile(node->right, out_file, NOT_NEED);
+                    }
+                    else {
+                        InfixTexPrintFile(node->right, out_file, NEED);
+                    }
+                }
+                else if (node->arg.value == IND_MINUS) {
+                    if (node->right->arg.arg_type == OP_T && node->right->arg.value == IND_MULTIPLY) {
+                        InfixTexPrintFile(node->right, out_file, NOT_NEED);
+                    }
+                    else {
+                        InfixTexPrintFile(node->right, out_file, NEED);
+                    }
+                }
+                else {
+                    InfixTexPrintFile(node->right, out_file, NEED);
+                }
+            }
+            else {
+                InfixTexPrintFile(node->right, out_file, NEED);
+            }
         }
         if ((node->left != NULL || node->right != NULL) && bracket_need == NEED) fprintf(out_file, ") ");
     }
 }
 
-void CreateFLatexDump(TreeNode_t *node, const char *file_name, int32_t mode, const char *open_mode) {
+void CreateFLatexDump(TreeNode_t *node, FILE *tex_out_file, int32_t mode) {
+    assert(tex_out_file != NULL);
+
     if (mode != TEX_ALL && mode != TEX_BEGIN && mode != TEX_END && mode != TEX_EXP && mode != TEX_D_EXP) {
         if (mode == TEX_MES) {
             fprintf(stderr, "CreateFLatexDump isn't for mesages\n");
@@ -587,11 +646,6 @@ void CreateFLatexDump(TreeNode_t *node, const char *file_name, int32_t mode, con
         return;
     }
     
-    FILE* tex_out_file = fopen(file_name, open_mode);
-    if (tex_out_file == NULL) {
-        fprintf(stderr, "Can't open file %s\n", file_name);
-        return;
-    }
     if (mode == TEX_BEGIN || mode == TEX_ALL) {
         fprintf(tex_out_file, "\\documentclass[a4paper,20pt]{article}\n");
         fprintf(tex_out_file, "\\usepackage{extsizes}\n");
@@ -624,17 +678,6 @@ void CreateFLatexDump(TreeNode_t *node, const char *file_name, int32_t mode, con
     if (mode == TEX_END || mode == TEX_ALL) {
         fprintf(tex_out_file, "\\end{document}\n");
     }
-    fclose(tex_out_file);
-}
-
-void PrintMesFLatexDump(const char *file_name, const char *open_mode, const char *mes) {
-    FILE* tex_out_file = fopen(file_name, open_mode);
-    if (tex_out_file == NULL) {
-        fprintf(stderr, "Can't open file %s\n", file_name);
-        return;
-    }
-    fprintf(tex_out_file, "%s\n", mes);
-    fclose(tex_out_file);
 }
 
 TreeNode_t *CalculateExpression(TreeNode_t *node, int32_t operator_type) {
@@ -666,28 +709,55 @@ TreeNode_t *CalculateExpression(TreeNode_t *node, int32_t operator_type) {
             }
             else {
                 fprintf(stderr, "You are trying to /0\n");
-                //DestroyNode(node);
+                // DestroyNode(node);
                 return NULL;
             }
         }
         case '^': {
-            if ((node->right->arg.value != -1 && node->left->arg.value != 0) ||
-             (node->right->arg.value < 0 && node->left->arg.value != (int)node->left->arg.value)) {
+            if ((node->right->arg.value > 0 && node->left->arg.value == 0) ||
+             (node->left->arg.value < 0 && node->right->arg.value != (int)node->right->arg.value)) {
                 double val1 = node->left->arg.value;
                 double val2 = node->right->arg.value;
                 DestroyNode(node);
                 return CreateNode(pow(val1, val2), NUM_T);
             }
             else {
-                fprintf(stderr, "You are trying to %lg^%lg\n", node->right->arg.value, node->left->arg.value);
-                //DestroyNode(node);
+                fprintf(stderr, "You are trying to %lg^%lg\n", node->left->arg.value, node->right->arg.value);
+                DestroyNode(node);
                 return NULL;
             }
         }
+        case 's': {
+            double val = node->left->arg.value;
+            DestroyNode(node);
+            return CreateNode(sin(val), NUM_T);
+        }
+        case 'c': {
+            double val = node->left->arg.value;
+            DestroyNode(node);
+            return CreateNode(cos(val), NUM_T);
+        }
+        case 'l': {
+            double val = node->left->arg.value;
+            if (val > 0) {
+                DestroyNode(node);
+                return CreateNode(log(val), NUM_T);
+            }
+            else {
+                fprintf(stderr, "You are trying to calculate ln(%lg), %lg <= 0\n", val, val);
+                return NULL;
+            }
+        }
+        case 'k': {
+            printf("You can't simplify KALINICHENKO\n");
+            return NULL;
+        }
+        default: {
+            fprintf(stderr, "Can't find operator [%c], %d\n", operator_type, operator_type);
+            return NULL;
+        }
     }
-    fprintf(stderr, "Can't find operator [%c], %d\n", operator_type, operator_type);
-    //DestroyNode(node);
-    return NULL;
+    
 }
 
 TreeNode_t *CalculateNode(TreeNode_t *node) { // !!! НЕ ЗАБУДЬ ПРИСВАИВАТЬ, ЭТА ФУНКЦИЯ СОЗДАЁТ НОВЫЙ УЗЕЛ !!!
@@ -713,7 +783,13 @@ TreeNode_t *CalculateNode(TreeNode_t *node) { // !!! НЕ ЗАБУДЬ ПРИС�
     }
     else if (node->left != NULL && node->right != NULL && node->arg.arg_type == OP_T) {
         if (operators_data[(int32_t)node->arg.value].arg_amount == 2) {
-            
+            // for (int i = 0; i < 100; i++) printf("-");
+            // printf("\n");
+            // DumpNode(node);
+            // DumpNode(node->left);
+            // DumpNode(node->right);
+            // for (int i = 0; i < 100; i++) printf("-");
+            // printf("\n");
             TreeNode_t *l_node = CalculateNode(node->left);
             if (l_node == NULL) {
                 fprintf(stderr, "Got NULL address\n");
@@ -728,16 +804,42 @@ TreeNode_t *CalculateNode(TreeNode_t *node) { // !!! НЕ ЗАБУДЬ ПРИС�
                 return NULL;
             }
             node->right = r_node;
+            // for (int i = 0; i < 100; i++) printf("-");
+            // printf("\n");
+            // DumpNode(node);
+            // DumpNode(node->left);
+            // DumpNode(node->right);
+            // for (int i = 0; i < 100; i++) printf("-");
+            // printf("\n");
+            return CalculateExpression(node, operators_data[(int32_t)node->arg.value].op_sym);
+        }
+        else {
+            fprintf(stderr, "Operator with %d arg(s) have 2 args\n", operators_data[(int)node->arg.value].arg_amount);
+            return NULL;
+        }
+    }
+    else if (node->left != NULL  && node->arg.arg_type == OP_T) {
+        if (operators_data[(int32_t)node->arg.value].arg_amount == 1) {
+            
+            TreeNode_t *l_node = CalculateNode(node->left);
+            if (l_node == NULL) {
+                fprintf(stderr, "Got NULL address\n");
+                return NULL;
+            }
+            
+            node->left = l_node;
+            //DumpNode(node);
+            node->right = NULL;
 
             return CalculateExpression(node, operators_data[(int32_t)node->arg.value].op_sym);
         }
         else {
-            fprintf(stderr, "Operator with %d have 2 args\n", operators_data[(int)node->arg.value].arg_amount);
+            fprintf(stderr, "Operator with %d arg(s) have 1 arg\n", operators_data[(int)node->arg.value].arg_amount);
             return NULL;
         }
     }
     else {
-        fprintf(stderr, "There is no operators with less or more than 2 args\n");
+        fprintf(stderr, "There is no operators with no args\n");
         return NULL;
     }
 }
@@ -747,11 +849,7 @@ double CalculateTree(Tree *tree) {
         fprintf(stderr, "CalculateTree: you gave NULL tree\n");
         return NAN;
     }
-    CreateFLatexDump(tree->root, "out.txt", TEX_BEGIN, "w");
-    CreateFLatexDump(tree->root, "out.txt", TEX_EXP, "a");
     TreeNode_t *get_t = CalculateNode(tree->root);
-    CreateFLatexDump(get_t, "out.txt", TEX_EXP, "a");
-    CreateFLatexDump(get_t, "out.txt", TEX_END, "a");
     if (get_t == NULL) {
         fprintf(stderr, "Can't calculate tree\n");
         return NAN;
@@ -760,7 +858,7 @@ double CalculateTree(Tree *tree) {
     return tree->root->arg.value;
 }
 
-static TreeNode_t *CopyNodes(TreeNode_t *node) {
+TreeNode_t *CopyNodes(TreeNode_t *node) {
     if (node != NULL) {
         TreeNode_t *new_node = CreateNode(node->arg.value, node->arg.arg_type);
         new_node->left = CopyNodes(node->left);
@@ -782,7 +880,10 @@ Tree CopyTree(Tree *tree) {
     return new_tree;
 }
 
-static int32_t FindVar(TreeNode_t *node) {
+int32_t FindVar(TreeNode_t *node) {
+    if (node == NULL) {
+        return NOT_FOUND;
+    }
     if (node->arg.arg_type == VAR_T) {
         return FOUND;
     }
@@ -821,7 +922,7 @@ TreeNode_t *DiffNode(TreeNode_t *node) {
         return NULL;
     }
 
-    switch(node->arg.arg_type) {
+    switch (node->arg.arg_type) {
         case NUM_T: {
             return CreateNode(0, NUM_T);
         }
@@ -829,88 +930,42 @@ TreeNode_t *DiffNode(TreeNode_t *node) {
             return CreateNode(1, NUM_T);
         }
         case OP_T: {
-            switch(operators_data[(int)node->arg.value].op_sym) {
-                case '+': {
-                    return _ADD(_DL, _DR);
-                }
-                case '-': {
-                    return _MINUS(_DL, _DR);
-                }
-                case '*': {
-                    return _ADD(_MUL(_DL, _CR), _MUL(_CL, _DR));
-                }
-                case '/': {
-                    return _DIV(_MINUS(_MUL(_DL, _CR), _MUL(_CL, _DR)), _POW(_CR, CreateNode(2, NUM_T)));
-                }
-                case '^': {
-                    int32_t find_var_l = FindVar(node->left);
-                    int32_t find_var_r = FindVar(node->right);
-                    if (find_var_l == NOT_FOUND && find_var_r == NOT_FOUND) {
-                        return CreateNode(0, NUM_T);
-                    }
-                    else if (find_var_l == FOUND && find_var_r == NOT_FOUND) {
-                        return _MUL(_MUL(_CR, _POW(_CL, _MINUS(_CR, CreateNode(1, NUM_T)))), _DL);
-                    }
-                    else {
-                        return NULL;
-                    }
-                }
-                default: {
-                    fprintf(stderr, "DiffNode: Can't find op %c\n", operators_data[(int)node->arg.value].op_sym);
-                    return NULL;
-                }
+            if (operators_data[(int)node->arg.value].op_num >= 0 && operators_data[(int)node->arg.value].op_num < OPERATORS_AMOUNT) {
+                return operators_data[(int)node->arg.value].DiffFunc(node);
+            }
+            else {
+                fprintf(stderr, "DiffNode: wrong node arg type %d\n", node->arg.arg_type);
+                return NULL;
             }
         }
-        default: {
-            fprintf(stderr, "DiffNode: wrong node arg type %d\n", node->arg.arg_type);
+        default : {
+            fprintf(stderr, "DiffNode: can't find type [%d]\n", node->arg.arg_type);
             return NULL;
         }
     }
 }
 
-TreeNode_t *DiffTree(Tree *tree) {
-    if (tree == NULL || tree->root == NULL) {
-        fprintf(stderr, "DiffTree: got NULL tree\n");
-        return NULL;
-    }
-    SetsrandSeed();
-    CreateFLatexDump(tree->root, "out.txt", TEX_BEGIN, "w");
-    PrintMesFLatexDump("out.txt", "a", "Задание: взять производную от:\n");
-    CreateFLatexDump(tree->root, "out.txt", TEX_EXP, "a");
+TreeNode_t *DiffTree(Tree *tree, FILE *tex_dump_file) {
+    assert(tree != NULL && tree->root != NULL);
 
+    assert(tex_dump_file != NULL);
+
+    srand((unsigned int)time(NULL));
 
     TreeNode_t *get_t = DiffNode(tree->root);
     if (get_t == NULL) {
-        //DestroyNode(get_t);
-        CreateFLatexDump(get_t, "out.txt", TEX_END, "a");
         fprintf(stderr, "DiffTree: tree for differentiation is wrong\n");
         return NULL;
     }
-    PrintMesFLatexDump("out.txt", "a", "Получим:\n");
-    CreateFLatexDump(get_t, "out.txt", TEX_EXP, "a");
-    PrintMesFLatexDump("out.txt", "a", "Упростим:\n");
-    Tree new_tree = {.root = get_t};
-    SimplifyExp(&new_tree);
-    CreateFLatexDump(new_tree.root, "out.txt", TEX_EXP, "a");
-    CreateFLatexDump(new_tree.root, "out.txt", TEX_END, "a");
-    //SimplifyConst(get_t);
-    //PrintMesFLatexDump("out.txt", "a", "Упростим\n");
-    //CreateFLatexDump(get_t, "out.txt", TEX_EXP, "a");
-    //CreateFLatexDump(get_t, "out.txt", TEX_END, "a");
-    return new_tree.root;
-    //DumpNode(get_t->right);
-    //DumpNode(diff_node);
-    //DumpNode(diff_tree.root);
-    //SetRoot(&diff_tree, diff_node);
+    //TreeGDToNewFile(get_t);
+    
+    return get_t;
 }
 
 void EasyDiffTree() {
     printf("https://go-save.ru/49KMc");
 }
 
-void SetsrandSeed() {
-    srand((unsigned int)time(NULL));
-}
 
 char *GetFunMessage(){    
     uint32_t mes_id = rand() % MESSAGES_AMOUNT;
@@ -954,166 +1009,19 @@ char *GetNormMessage(){
     }
 }
 
-int32_t SimplifyConst(TreeNode_t *node){
-   
-    if (node->left == NULL && node->right == NULL) return 0;
-    int32_t ret_val = 0;
-    if (FindVar(node->left) == NOT_FOUND) {
-        if (node->left->arg.arg_type != NUM_T) {
-            node->left = CalculateNode(node->left);
-            ret_val++;
-        }
-    }
-    else {
-        ret_val += SimplifyConst(node->left);
-    }
-    if (FindVar(node->right) == NOT_FOUND) {
-        if (node->right->arg.arg_type != NUM_T) {
-            node->right = CalculateNode(node->right);
-            ret_val++;
-        }
-    }
-    else {
-        ret_val += SimplifyConst(node->right);
-    }
-    return ret_val;
-}
 
-static int32_t SimplMULDIVPOW(TreeNode_t **node, TreeNode_t **parent, Tree **tree) {
-    if (((*node)->left->arg.arg_type == NUM_T && ((*node)->left->arg.value == 0 || ((*node)->left->arg.value == 1 && (*node)->arg.value == IND_POW))) ||
-     ((*node)->right->arg.arg_type == NUM_T && (*node)->right->arg.value == 0 && (*node)->arg.value == IND_MULTIPLY)) {
-        double save_val = (*node)->left->arg.value;
-        DestroyNode((*node)->right);
-        DestroyNode((*node)->left);
-        (*node)->left = NULL;
-        (*node)->right = NULL;
-        (*node)->arg.arg_type = NUM_T;
-        (*node)->arg.value = save_val;
-        return SIMPLIFIED;
-    }
-    else if ((*node)->right->arg.arg_type == NUM_T && (*node)->right->arg.value == 0 && (*node)->arg.value == IND_POW) {
-        DestroyNode((*node)->right);
-        DestroyNode((*node)->left);
-        (*node)->left = NULL;
-        (*node)->right = NULL;
-        (*node)->arg.arg_type = NUM_T;
-        (*node)->arg.value = 1;
-        return SIMPLIFIED;
-    }
-    else if ((*node)->left->arg.arg_type == NUM_T && (*node)->left->arg.value == 1 && (*node)->arg.value == IND_MULTIPLY) {
-        DestroyNode((*node)->left);
-        TreeNode_t *save_ptr = (*node);
-        if ((*parent) == NULL) {
-            (*tree)->root = (*node)->right;
-            (*node) = (*tree)->root;
-        }
-        else {
-            if ((*parent)->right == (*node)) {
-                (*parent)->right = (*node)->right;
-                (*node) = (*parent)->right;
-            }
-            else {
-                (*parent)->left = (*node)->right;
-                (*node) = (*parent)->left;
-            }
-        }
-        free(save_ptr);
-        return SIMPLIFIED;
-    }
-    else if ((*node)->right->arg.arg_type == NUM_T && (*node)->right->arg.value == 1) {
-        DestroyNode((*node)->right);
-        TreeNode_t *save_ptr = (*node);
-        if ((*parent) == NULL) {
-            (*tree)->root = (*node)->left;
-            (*node) = (*tree)->root;
-        }
-        else {
-            if ((*parent)->right == (*node)) {
-                (*parent)->right = (*node)->left;
-                (*node) = (*parent)->right;
-            }
-            else {
-                (*parent)->left = (*node)->left;
-                (*node) = (*parent)->left;
-            }
-        }
-        free(save_ptr);
-        return SIMPLIFIED;
-    }
-    return NOT_SIMPLIFIED;
-}
-
-static int32_t SimplPLUSMINUS(TreeNode_t **node, TreeNode_t **parent, Tree **tree) {
-    if ((*node)->left->arg.arg_type == NUM_T && (*node)->left->arg.value == 0 && (*node)->arg.value == IND_PLUS) {
-        DestroyNode((*node)->left);
-        TreeNode_t *save_ptr = (*node);
-        if ((*parent) == NULL) {
-            (*tree)->root = (*node)->right;
-            (*node) = (*tree)->root;
-        }
-        else {
-            if ((*parent)->right == (*node)) {
-                (*parent)->right = (*node)->right;
-                (*node) = (*parent)->right;
-            }
-            else {
-                (*parent)->left = (*node)->right;
-                (*node) = (*parent)->left;
-            }
-        }
-        free(save_ptr);
-        return SIMPLIFIED;
-    }
-    else if ((*node)->right->arg.arg_type == NUM_T && (*node)->right->arg.value == 0) {
-        DestroyNode((*node)->right);
-        TreeNode_t *save_ptr = (*node);
-        if ((*parent) == NULL) {
-            (*tree)->root = (*node)->left;
-            (*node) = (*tree)->root;
-        }
-        else {
-            if ((*parent)->right == (*node)) {
-                (*parent)->right = (*node)->left;
-                (*node) = (*parent)->right;
-            }
-            else {
-                (*parent)->left = (*node)->left;
-                (*node) = (*parent)->left;
-            }
-        }
-        free(save_ptr);
-        return SIMPLIFIED;
-    }
-    return NOT_SIMPLIFIED;
-}
 
 int32_t SimplifyNeutElem(TreeNode_t *node, TreeNode_t *parent, Tree *tree) {
     int32_t ret_val = 0;
     if (node->arg.arg_type == OP_T) {
-        if (node->arg.value == IND_MULTIPLY || node->arg.value == IND_DIVIDE || node->arg.value == IND_POW) {
-            // CreateFLatexDump(node, "out.txt", TEX_EXP, "a");
-            // PrintMesFLatexDump("out.txt", "a", "Упростили */^, получилось:\n");
-            ret_val += SimplMULDIVPOW(&node, &parent, &tree);
-            // CreateFLatexDump(node, "out.txt", TEX_EXP, "a");
-        }
-        else if (node->arg.value == IND_PLUS || node->arg.value == IND_MINUS) {
-            // CreateFLatexDump(node, "out.txt", TEX_EXP, "a");
-            // PrintMesFLatexDump("out.txt", "a", "Упростили +-, получилось:\n");
-            ret_val += SimplPLUSMINUS(&node, &parent, &tree);
-            // CreateFLatexDump(node, "out.txt", TEX_EXP, "a");
+        if (operators_data[(int)node->arg.value].SimplFunc != NULL) {
+            ret_val += operators_data[(int)node->arg.value].SimplFunc(&node, &parent, &tree);
         }
     }
-    //DumpNode(parent);
-    //DumpNode(node);
     if (node != NULL && node->left != NULL) {
-        // DumpNode(node);
-        // printf("Вызван левый\n");
         ret_val += SimplifyNeutElem(node->left, node, tree);
     }
     if (node != NULL && node->right != NULL) {
-        // DumpNode(node);
-        // printf("Вызван правый\n");
-        // DumpNode(node->right);
         ret_val += SimplifyNeutElem(node->right, node, tree);
     }
     return ret_val;
@@ -1158,11 +1066,70 @@ int32_t VerifyNode(TreeNode_t *node) {
     }
 }
 
-void SimplifyExp(Tree *tree) {
-    int32_t difference_neut = 1;
-    int32_t difference_const = 1;
-    while (difference_neut != 0 || difference_const != 0) {
-        difference_const = SimplifyConst(tree->root);
-        difference_neut = SimplifyNeutElem(tree->root, NULL, tree);
+int32_t SimplifyHead(Tree *tree) {
+    assert(tree != NULL);
+
+    if (tree->root->left == NULL && tree->root->right == NULL) {
+        return 0;
     }
+    else {
+        if (tree->root->left != NULL && tree->root->left->arg.arg_type == NUM_T) {
+            if (operators_data[(int)tree->root->arg.value].op_num == 1) {
+                TreeNode_t *new_node = CalculateNode(tree->root);
+                if (new_node == NULL) {
+                    return ERROR_OUTPUT;
+                }
+                tree->root = new_node;
+                return 1;
+            }
+            else {
+                if (tree->root->right != NULL && tree->root->right->arg.arg_type == NUM_T) {
+                    TreeNode_t *new_node = CalculateNode(tree->root);
+                    if (new_node == NULL) {
+                        return ERROR_OUTPUT;
+                    }
+                    tree->root = new_node;
+                    return 1;
+                }
+                else if (tree->root->right != NULL && tree->root->right->arg.arg_type != NUM_T) {
+                    return 0;
+                }
+                else {
+                    fprintf(stderr, "OP node must have 2 daughters\n");
+                    DumpNode(tree->root);
+                    return ERROR_OUTPUT;
+                }
+            }
+        }
+        else if (tree->root->left != NULL && tree->root->left->arg.arg_type != NUM_T) {
+            return 0;
+        }
+        else {
+            fprintf(stderr, "OP node must have at least 1 daughter (if one it must be left)\n");
+            DumpNode(tree->root);
+            return ERROR_OUTPUT;
+        }
+    }
+}
+
+int32_t SimplifyExp(Tree *tree) {
+    int32_t simplify_neut = 1;
+    int32_t simplify_const = 1;
+    int32_t simplify_const_head = 1;
+    //TreeGDToNewFile(tree->root);
+    while (simplify_neut != 0 || simplify_const != 0 || simplify_const_head != 0) {
+        simplify_const = SimplifyConst(tree->root);
+        if (simplify_const == ERROR_OUTPUT) {
+            fprintf(stderr, "SimplifyExp: SimplifyConst: trying to simplify wrong exp\n");
+            return ERROR_OUTPUT;
+        }
+        simplify_const_head = SimplifyHead(tree);
+        if (simplify_const_head == ERROR_OUTPUT) {
+            fprintf(stderr, "SimplifyExp: SimplifyHead: trying to simplify wrong exp\n");
+            return ERROR_OUTPUT;
+        }
+        simplify_neut = SimplifyNeutElem(tree->root, NULL, tree);
+        if (simplify_neut == ERROR_OUTPUT) return ERROR_OUTPUT;
+    }
+    return NORMAL_OUTPUT;
 }

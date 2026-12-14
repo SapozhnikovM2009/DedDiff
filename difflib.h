@@ -18,7 +18,7 @@
 
 #define ONE (TreeNode_t*)1
 
-#define OPERATORS_AMOUNT 5
+#define OPERATORS_AMOUNT 9
 #define VARIABLES_AMOUNT 1
 
 #define X_ORD 0
@@ -49,14 +49,18 @@ enum {
     TEX_ALL = 3,
     TEX_MES = 4,
     TEX_D_EXP = 5
-};
+}; //CreateFLatexDump int32_t mode-> typedef enum TEX_T ко всем enum
 
 enum {
     IND_PLUS = 0,
     IND_MINUS = 1,
     IND_MULTIPLY = 2,
     IND_DIVIDE = 3,
-    IND_POW = 4
+    IND_POW = 4,
+    IND_SIN = 5,
+    IND_COS = 6,
+    IND_LN = 7,
+    IND_KALINICH = 8
 };
 
 enum {
@@ -68,16 +72,6 @@ enum {
     NOT_SIMPLIFIED = 0,
     SIMPLIFIED = 1
 };
-
-#define _DL DiffNode(node->left)
-#define _DR DiffNode(node->right)
-#define _CL CopyNodes(node->left)
-#define _CR CopyNodes(node->right)
-#define _ADD(l_node, r_node) CreateNodeLR(IND_PLUS, OP_T, l_node, r_node)
-#define _MUL(l_node, r_node) CreateNodeLR(IND_MULTIPLY, OP_T, l_node, r_node)
-#define _MINUS(l_node, r_node) CreateNodeLR(IND_MINUS, OP_T, l_node, r_node)
-#define _DIV(l_node, r_node) CreateNodeLR(IND_DIVIDE, OP_T, l_node, r_node)
-#define _POW(l_node, r_node) CreateNodeLR(IND_POW, OP_T, l_node, r_node)
 
 typedef struct{
     double value;
@@ -100,6 +94,9 @@ typedef struct{
     int32_t op_num;
     char op_sym;
     int32_t arg_amount;
+    char *full_op;
+    int32_t (*SimplFunc)(TreeNode_t **node, TreeNode_t **parent, Tree **tree);
+    TreeNode_t *(*DiffFunc)(TreeNode_t *node);
 }operator_t;
 
 typedef struct{
@@ -127,20 +124,23 @@ TreeNode_t *UnlinckLeft(TreeNode_t *node);
 TreeNode_t *UnlinckRight(TreeNode_t *node);
 int CountStringsAndSetEnds(char* str, int size);
 node_arg DeterminateType(const char *value);
-void CreateFLatexDump(TreeNode_t *node, const char *file_name, int32_t mode, const char *open_mode);
+void CreateFLatexDump(TreeNode_t *node, FILE *tex_out_file, int32_t mode);
 TreeNode_t *CalculateNode(TreeNode_t *node); // !!! НЕ ЗАБУДЬ ПРИСВАИВАТЬ, ЭТА ФУНКЦИЯ СОЗДАЁТ НОВЫЙ УЗЕЛ !!!
 TreeNode_t *CalculateExpression(TreeNode_t *node, int32_t operator_type);
 double CalculateTree(Tree *tree);
 Tree CopyTree(Tree *tree);
-TreeNode_t *DiffTree(Tree *tree);
+TreeNode_t *DiffTree(Tree *tree, FILE *tex_dump_file);
+TreeNode_t *DiffNode(TreeNode_t *node);
+TreeNode_t *CopyNodes(TreeNode_t *node);
 void EasyDiffTree();
-void PrintMesFLatexDump(const char *file_name, const char *open_mode, const char *mes);
-void SetsrandSeed();
 char *GetFunMessage();
 char *GetNormMessage();
 int32_t SimplifyConst(TreeNode_t *node);
 int32_t VerifyNode(TreeNode_t *node);
 int32_t SimplifyNeutElem(TreeNode_t *node, TreeNode_t *parent, Tree *tree);
-void SimplifyExp(Tree *tree);
+int32_t SimplifyExp(Tree *tree);
+int32_t FindVar(TreeNode_t *node);
+void DestroyNode(TreeNode_t *node);
+
 
 #endif
