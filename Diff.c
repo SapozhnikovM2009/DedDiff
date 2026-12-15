@@ -1,5 +1,10 @@
 #include "difflib.h"
+#include "calculatorlib.h"
+#include "oneginlib.h"
+#include "Simplify.h"
 #include <assert.h>
+#include <stdlib.h>
+
 // TODO: cmdline
 // 1. Mode select
 // 2. Input file select (probably stdin by default)
@@ -23,13 +28,24 @@
 // TODO: /0 ИСПРАВИТЬ, ln(-1)
 
 int main(int argc, char **argv) {
-    if (argc != 3) {
-        fprintf(stderr, "Usage: ./test in.txt out.txt\n");
+    if (argc != 3 && argc != 4) {
+        fprintf(stderr, "Usage: ./test in.txt out.txt [var]\n");
         return 1;
     }
+    int32_t ind_diff_var = 0;
+    if (argc == 4) {
+        ind_diff_var = GetDiffVarInd(argv[3]);
+        if (ind_diff_var == ERROR_OUTPUT) {
+            fprintf(stderr, "Can't find variable: <%s>\n", argv[3]);
+            return ERROR_OUTPUT;
+        }
+    }
+
     Tree tree = {};
-    ReadPrefixFromFile(&tree, argv[1]);
-    
+    ReadReturn RR = ReadFromFile(argv[1]);
+    tree.root = GetG(RR.p);
+    free(RR.p);
+
     if (tree.root == NULL) {
         return ERROR_OUTPUT;
     }
@@ -42,7 +58,7 @@ int main(int argc, char **argv) {
     fprintf(tex_dump_file, "Задание: найти:\n");
     CreateFLatexDump(tree.root, tex_dump_file, TEX_D_EXP);
 
-    Tree diff_tree = {.root = DiffTree(&tree, tex_dump_file)};
+    Tree diff_tree = {.root = DiffTree(&tree, tex_dump_file, ind_diff_var)};
     if (diff_tree.root == NULL) {
         DestroyTree(&tree);
         return ERROR_OUTPUT;

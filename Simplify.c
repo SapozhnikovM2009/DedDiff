@@ -1,7 +1,134 @@
 #include "Simplify.h"
 #include "difflib.h"
 #include <stdlib.h>
+#include <assert.h>
 
+extern const operator_t operators_data[];
+
+
+
+int32_t SimplifyNeutElem(TreeNode_t *node, TreeNode_t *parent, Tree *tree) {
+    int32_t ret_val = 0;
+    if (node->arg.arg_type == OP_T) {
+        if (operators_data[(int)node->arg.value].SimplFunc != NULL) {
+            ret_val += operators_data[(int)node->arg.value].SimplFunc(&node, &parent, &tree);
+        }
+    }
+    if (node != NULL && node->left != NULL) {
+        ret_val += SimplifyNeutElem(node->left, node, tree);
+    }
+    if (node != NULL && node->right != NULL) {
+        ret_val += SimplifyNeutElem(node->right, node, tree);
+    }
+    return ret_val;
+}
+
+int32_t VerifyNode(TreeNode_t *node) {
+    if (node == NULL) {
+        return NORMAL_OUTPUT;
+    }
+    else if (node->arg.arg_type == OP_T) {
+        if (node->arg.value >= OPERATORS_AMOUNT || node->arg.value < 0 || (int)node->arg.value != node->arg.value) {
+            fprintf(stderr, "VerifyNode: operator's id is wrong: %lg\n", node->arg.value);
+            DumpNode(node);
+            return ERROR_OUTPUT;
+        }
+        else if (operators_data[(int)node->arg.value].op_num == 2 && (node->left == NULL || node->right == NULL)) {
+            fprintf(stderr, "VerifyNode: operator must have 2 args\n");
+            DumpNode(node);
+            return ERROR_OUTPUT;
+        } 
+        else if (operators_data[(int)node->arg.value].op_num == 1 && ((node->left == NULL && node->right == NULL) || (node->left != NULL && node->right != NULL))) {
+            fprintf(stderr, "VerifyNode: operator must have 1 arg\n");
+            DumpNode(node);
+            return ERROR_OUTPUT;          
+        }
+        else if (VerifyNode(node->left) == NORMAL_OUTPUT && VerifyNode(node->right) == NORMAL_OUTPUT){
+            return NORMAL_OUTPUT;
+        }
+        else {
+            return ERROR_OUTPUT;
+        }
+    }
+    else {
+        if (node->right != NULL || node->left != NULL) {
+            fprintf(stderr, "VerifyNode: not operator mustn't have args\n");
+            DumpNode(node);
+            return ERROR_OUTPUT;
+        }
+        else {
+            return NORMAL_OUTPUT;
+        }
+    }
+}
+
+int32_t SimplifyHead(Tree *tree) {
+    assert(tree != NULL);
+
+    if (tree->root->left == NULL && tree->root->right == NULL) {
+        return 0;
+    }
+    else {
+        if (tree->root->left != NULL && tree->root->left->arg.arg_type == NUM_T) {
+            if (operators_data[(int)tree->root->arg.value].op_num == 1) {
+                TreeNode_t *new_node = CalculateNode(tree->root);
+                if (new_node == NULL) {
+                    return ERROR_OUTPUT;
+                }
+                tree->root = new_node;
+                return 1;
+            }
+            else {
+                if (tree->root->right != NULL && tree->root->right->arg.arg_type == NUM_T) {
+                    TreeNode_t *new_node = CalculateNode(tree->root);
+                    if (new_node == NULL) {
+                        return ERROR_OUTPUT;
+                    }
+                    tree->root = new_node;
+                    return 1;
+                }
+                else if (tree->root->right != NULL && tree->root->right->arg.arg_type != NUM_T) {
+                    return 0;
+                }
+                else {
+                    fprintf(stderr, "OP node must have 2 daughters\n");
+                    DumpNode(tree->root);
+                    return ERROR_OUTPUT;
+                }
+            }
+        }
+        else if (tree->root->left != NULL && tree->root->left->arg.arg_type != NUM_T) {
+            return 0;
+        }
+        else {
+            fprintf(stderr, "OP node must have at least 1 daughter (if one it must be left)\n");
+            DumpNode(tree->root);
+            return ERROR_OUTPUT;
+        }
+    }
+}
+
+int32_t SimplifyExp(Tree *tree) {
+    int32_t simplify_neut = 1;
+    int32_t simplify_const = 1;
+    int32_t simplify_const_head = 1;
+    //TreeGDToNewFile(tree->root);
+    while (simplify_neut != 0 || simplify_const != 0 || simplify_const_head != 0) {
+        simplify_const = SimplifyConst(tree->root);
+        if (simplify_const == ERROR_OUTPUT) {
+            fprintf(stderr, "SimplifyExp: SimplifyConst: trying to simplify wrong exp\n");
+            return ERROR_OUTPUT;
+        }
+        simplify_const_head = SimplifyHead(tree);
+        if (simplify_const_head == ERROR_OUTPUT) {
+            fprintf(stderr, "SimplifyExp: SimplifyHead: trying to simplify wrong exp\n");
+            return ERROR_OUTPUT;
+        }
+        simplify_neut = SimplifyNeutElem(tree->root, NULL, tree);
+        if (simplify_neut == ERROR_OUTPUT) return ERROR_OUTPUT;
+    }
+    return NORMAL_OUTPUT;
+}
 
 
 int32_t SimplifyConst(TreeNode_t *node){

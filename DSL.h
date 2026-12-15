@@ -1,8 +1,8 @@
 #ifndef DSL_H
 #define DSL_H
 
-#define _DL DiffNode(node->left)
-#define _DR DiffNode(node->right)
+#define _DL DiffNode(node->left, ind_diff_var)
+#define _DR DiffNode(node->right, ind_diff_var)
 #define _CL CopyNodes(node->left)
 #define _CR CopyNodes(node->right)
 #define _ADD(l_node, r_node) CreateNodeLR(IND_PLUS, OP_T, l_node, r_node)

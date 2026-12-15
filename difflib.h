@@ -19,7 +19,7 @@
 #define ONE (TreeNode_t*)1
 
 #define OPERATORS_AMOUNT 9
-#define VARIABLES_AMOUNT 1
+#define VARIABLES_AMOUNT 3
 
 #define X_ORD 0
 
@@ -96,12 +96,12 @@ typedef struct{
     int32_t arg_amount;
     char *full_op;
     int32_t (*SimplFunc)(TreeNode_t **node, TreeNode_t **parent, Tree **tree);
-    TreeNode_t *(*DiffFunc)(TreeNode_t *node);
+    TreeNode_t *(*DiffFunc)(TreeNode_t *node, int32_t ind_diff_var);
 }operator_t;
 
 typedef struct{
     int value;
-    char var_sym;
+    char *var_name;
 }variable_t;
 
 TreeNode_t *CreateNode(double value, int32_t arg_type); //+
@@ -129,18 +129,14 @@ TreeNode_t *CalculateNode(TreeNode_t *node); // !!! НЕ ЗАБУДЬ ПРИСВ
 TreeNode_t *CalculateExpression(TreeNode_t *node, int32_t operator_type);
 double CalculateTree(Tree *tree);
 Tree CopyTree(Tree *tree);
-TreeNode_t *DiffTree(Tree *tree, FILE *tex_dump_file);
-TreeNode_t *DiffNode(TreeNode_t *node);
+TreeNode_t *DiffTree(Tree *tree, FILE *tex_dump_file, int32_t ind_diff_var);
+TreeNode_t *DiffNode(TreeNode_t *node, int32_t ind_diff_var);
 TreeNode_t *CopyNodes(TreeNode_t *node);
 void EasyDiffTree();
 char *GetFunMessage();
 char *GetNormMessage();
-int32_t SimplifyConst(TreeNode_t *node);
-int32_t VerifyNode(TreeNode_t *node);
-int32_t SimplifyNeutElem(TreeNode_t *node, TreeNode_t *parent, Tree *tree);
-int32_t SimplifyExp(Tree *tree);
 int32_t FindVar(TreeNode_t *node);
 void DestroyNode(TreeNode_t *node);
-
+int32_t GetDiffVarInd(const char *var_name);
 
 #endif
