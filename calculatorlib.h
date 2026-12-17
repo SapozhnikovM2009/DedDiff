@@ -9,7 +9,7 @@ TreeNode_t *GetT();
 TreeNode_t *GetP();
 TreeNode_t *GetN();
 TreeNode_t *GetV();
-
+TreeNode_t *GetS();
 
 
 #endif

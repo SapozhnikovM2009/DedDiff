@@ -4,9 +4,11 @@
 #include <assert.h>
 
 extern const operator_t operators_data[];
+extern const size_t operators_data_size;
 
+static const char *simpl_fun_messages[] = {"Если считать трудно, не считаем, что\n", "Мне лень считать, что\n", "Было бы коварно, что\n"};
 
-
+// TODO: improve code
 int32_t SimplifyNeutElem(TreeNode_t *node, TreeNode_t *parent, Tree *tree) {
     int32_t ret_val = 0;
     if (node->arg.arg_type == OP_T) {
@@ -28,7 +30,7 @@ int32_t VerifyNode(TreeNode_t *node) {
         return NORMAL_OUTPUT;
     }
     else if (node->arg.arg_type == OP_T) {
-        if (node->arg.value >= OPERATORS_AMOUNT || node->arg.value < 0 || (int)node->arg.value != node->arg.value) {
+        if (node->arg.value >= operators_data_size || node->arg.value < 0 || (int)node->arg.value != node->arg.value) {
             fprintf(stderr, "VerifyNode: operator's id is wrong: %lg\n", node->arg.value);
             DumpNode(node);
             return ERROR_OUTPUT;
@@ -62,66 +64,14 @@ int32_t VerifyNode(TreeNode_t *node) {
     }
 }
 
-int32_t SimplifyHead(Tree *tree) {
-    assert(tree != NULL);
-
-    if (tree->root->left == NULL && tree->root->right == NULL) {
-        return 0;
-    }
-    else {
-        if (tree->root->left != NULL && tree->root->left->arg.arg_type == NUM_T) {
-            if (operators_data[(int)tree->root->arg.value].op_num == 1) {
-                TreeNode_t *new_node = CalculateNode(tree->root);
-                if (new_node == NULL) {
-                    return ERROR_OUTPUT;
-                }
-                tree->root = new_node;
-                return 1;
-            }
-            else {
-                if (tree->root->right != NULL && tree->root->right->arg.arg_type == NUM_T) {
-                    TreeNode_t *new_node = CalculateNode(tree->root);
-                    if (new_node == NULL) {
-                        return ERROR_OUTPUT;
-                    }
-                    tree->root = new_node;
-                    return 1;
-                }
-                else if (tree->root->right != NULL && tree->root->right->arg.arg_type != NUM_T) {
-                    return 0;
-                }
-                else {
-                    fprintf(stderr, "OP node must have 2 daughters\n");
-                    DumpNode(tree->root);
-                    return ERROR_OUTPUT;
-                }
-            }
-        }
-        else if (tree->root->left != NULL && tree->root->left->arg.arg_type != NUM_T) {
-            return 0;
-        }
-        else {
-            fprintf(stderr, "OP node must have at least 1 daughter (if one it must be left)\n");
-            DumpNode(tree->root);
-            return ERROR_OUTPUT;
-        }
-    }
-}
-
-int32_t SimplifyExp(Tree *tree) {
+int32_t SimplifyExp(Tree *tree, int32_t ind_diff_var) {
     int32_t simplify_neut = 1;
     int32_t simplify_const = 1;
-    int32_t simplify_const_head = 1;
-    //TreeGDToNewFile(tree->root);
-    while (simplify_neut != 0 || simplify_const != 0 || simplify_const_head != 0) {
-        simplify_const = SimplifyConst(tree->root);
+    
+    while (simplify_neut != 0 || simplify_const != 0) {
+        simplify_const = SimplifyConst(&(tree->root), ind_diff_var);
         if (simplify_const == ERROR_OUTPUT) {
             fprintf(stderr, "SimplifyExp: SimplifyConst: trying to simplify wrong exp\n");
-            return ERROR_OUTPUT;
-        }
-        simplify_const_head = SimplifyHead(tree);
-        if (simplify_const_head == ERROR_OUTPUT) {
-            fprintf(stderr, "SimplifyExp: SimplifyHead: trying to simplify wrong exp\n");
             return ERROR_OUTPUT;
         }
         simplify_neut = SimplifyNeutElem(tree->root, NULL, tree);
@@ -130,34 +80,62 @@ int32_t SimplifyExp(Tree *tree) {
     return NORMAL_OUTPUT;
 }
 
+static output_okey SimplifyNode(TreeNode_t **node, var_found find, int32_t *ret_val, int32_t ind_diff_var) {
+    if (find == NOT_FOUND) {
+        if ((*node) != NULL && (*node)->arg.arg_type != NUM_T) {
+            TreeNode_t *new_node = CalculateNode((*node));
+            if (new_node == NULL) return ERROR_OUTPUT;
+            (*node) = new_node;
+            (*ret_val)++;
+        }
+    }
+    else {
+        int32_t check_ret_val = SimplifyConst(&(*node), ind_diff_var);
+        if (check_ret_val == ERROR_OUTPUT) return ERROR_OUTPUT;
+        (*ret_val) += check_ret_val;
+    }
+    return NORMAL_OUTPUT;
+}
 
-int32_t SimplifyConst(TreeNode_t *node){
+int32_t SimplifyConst(TreeNode_t **node, int32_t ind_diff_var){
     
-    if (node->left == NULL && node->right == NULL) return 0;
+    if ((*node)->left == NULL && (*node)->right == NULL) return 0;
     int32_t ret_val = 0;
-    if (FindVar(node->left) == NOT_FOUND) {
-        if (node->left != NULL && node->left->arg.arg_type != NUM_T) {
-            TreeNode_t *l_node = CalculateNode(node->left);
+    // TODO: copypaste
+    var_found find_l = FindVar((*node)->left, ind_diff_var);
+    var_found find_r = FindVar((*node)->right, ind_diff_var);
+
+    if (find_l == NOT_FOUND && find_r == NOT_FOUND) {
+        TreeNode_t *new_node = CalculateNode((*node));
+        if (new_node == NULL) return ERROR_OUTPUT;
+        (*node) = new_node;
+        ret_val++;
+        return ret_val;
+    }
+
+    if (find_l == NOT_FOUND) {
+        if ((*node)->left != NULL && (*node)->left->arg.arg_type != NUM_T) {
+            TreeNode_t *l_node = CalculateNode((*node)->left);
             if (l_node == NULL) return ERROR_OUTPUT;
-            node->left = l_node;
+            (*node)->left = l_node;
             ret_val++;
         }
     }
     else {
-        int32_t check_ret_val = SimplifyConst(node->left);
+        int32_t check_ret_val = SimplifyConst(&((*node)->left), ind_diff_var);
         if (check_ret_val == ERROR_OUTPUT) return ERROR_OUTPUT;
         ret_val += check_ret_val;
     }
-    if (FindVar(node->right) == NOT_FOUND) {
-        if (node->right != NULL && node->right->arg.arg_type != NUM_T) {
-            TreeNode_t *r_node = CalculateNode(node->right);
+    if (find_r == NOT_FOUND) {
+        if ((*node)->right != NULL && (*node)->right->arg.arg_type != NUM_T) {
+            TreeNode_t *r_node = CalculateNode((*node)->right);
             if (r_node == NULL) return ERROR_OUTPUT;
-            node->right = r_node;
+            (*node)->right = r_node;
             ret_val++;
         }
     }
     else {
-        int32_t check_ret_val = SimplifyConst(node->right);
+        int32_t check_ret_val = SimplifyConst(&((*node)->right), ind_diff_var);
         if (check_ret_val == ERROR_OUTPUT) return ERROR_OUTPUT;
         ret_val += check_ret_val;
     }
@@ -176,7 +154,7 @@ int32_t SimplMUL(TreeNode_t **node, TreeNode_t **parent, Tree **tree) {
         (*node)->arg.value = 0;
         return SIMPLIFIED;
     }
-    else if ((*node)->left->arg.arg_type == NUM_T && (*node)->left->arg.value == 1) {
+    else if ((*node)->left->arg.arg_type == NUM_T && (*node)->left->arg.value == 1) { //COPYPASTE
         DestroyNode((*node)->left);
         TreeNode_t *save_ptr = (*node);
         if ((*parent) == NULL) {

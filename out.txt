@@ -6,5 +6,16 @@
 \usepackage{geometry}
 \geometry{left=2cm, right=2cm, top=2cm, bottom=2cm}
 \begin{document}
-$\frac{( ( ( 5 ) \cdot ( x ) ) + ( 3 ) ) }{( ( ( 2 ) \cdot ( x ) ) + \frac{( 7 ) }{( x ) }) }$
+Задание: найти:
+\begin{equation}
+\left(( x - 3 ) ^{( \frac{z }{5 }+ 7 ) ^{\frac{5 }{y }- 1 }}\right)'
+\end{equation}
+Получим:
+\begin{equation}
+( \frac{z }{5 }+ 7 ) ^{\frac{5 }{y }- 1 }\cdot ( x - 3 ) ^{( \frac{z }{5 }+ 7 ) ^{\frac{5 }{y }- 1 }- 1 }\cdot ( 1 - 0 ) 
+\end{equation}
+Упростим:
+\begin{equation}
+20.9518 \cdot ( x - 3 ) ^{19.9518 }
+\end{equation}
 \end{document}

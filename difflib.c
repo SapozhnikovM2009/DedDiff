@@ -12,7 +12,7 @@
 #include <time.h>
 
 
-const operator_t operators_data[OPERATORS_AMOUNT] = {
+const operator_t operators_data[] = {
     {IND_PLUS, '+', 2, "+", &SimplPLUS, &DiffPLUS},
     {IND_MINUS, '-', 2, "-", &SimplMINUS, &DiffMINUS},
     {IND_MULTIPLY, '*', 2, "*", &SimplMUL, &DiffMUL},
@@ -24,10 +24,12 @@ const operator_t operators_data[OPERATORS_AMOUNT] = {
     {IND_KALINICH, 'k', 1, "Kalinichenko", &SimplKALINICH, &DiffKALINICH}
 };
 
-const variable_t variables_data[VARIABLES_AMOUNT] = {
+const size_t operators_data_size = COUNT_OF(operators_data);
+
+const variable_t variables_data[] = {
     {6, "x"},
-    {5, "y"},
-    {4, "z"}
+    {2, "y"},
+    {3, "z"}
 };
 
 int CountStringsAndSetEnds(char* str, int size)
@@ -80,7 +82,7 @@ void SplitStrings(char** data, char* onegin, int size_onegin)
 }
 
 
-TreeNode_t *CreateNode(double value, int32_t arg_type) {
+TreeNode_t *CreateNode(double value, node_arg_t arg_type) {
     TreeNode_t *nodep = calloc(1, sizeof(TreeNode_t));
     if (nodep == NULL) {
         fprintf(stderr, "Can't create node\n");
@@ -93,7 +95,7 @@ TreeNode_t *CreateNode(double value, int32_t arg_type) {
     return nodep;
 }
 
-TreeNode_t *CreateNodeLR(double value, int32_t arg_type, TreeNode_t *left, TreeNode_t *right) {
+TreeNode_t *CreateNodeLR(double value, node_arg_t arg_type, TreeNode_t *left, TreeNode_t *right) {
     TreeNode_t *nodep = calloc(1, sizeof(TreeNode_t));
     if (nodep == NULL) {
         fprintf(stderr, "Can't create node\n");
@@ -105,11 +107,6 @@ TreeNode_t *CreateNodeLR(double value, int32_t arg_type, TreeNode_t *left, TreeN
     nodep->arg.arg_type = arg_type;
     return nodep;
 }
-
-void SetRoot(Tree *tree, TreeNode_t *node) {
-    tree->root = node;
-}
-
 
 void DumpNode(TreeNode_t *node) {
     for (int i = 0; i < 30; i++) printf("-");
@@ -123,6 +120,7 @@ void DumpNode(TreeNode_t *node) {
     printf("\n");
     printf("Node:\n");
     printf("Address: %p\n", node);
+    printf("Arg type: %d\n", node->arg.arg_type);
     if (node->arg.arg_type == NUM_T) printf("Value: %lg\nType: NUM_T\n", node->arg.value);
     if (node->arg.arg_type == VAR_T) printf("Value: %s\nType: VAR_T\n", variables_data[(int)node->arg.value].var_name);
     if (node->arg.arg_type == OP_T) printf("Value: %c\nType: OP_T\n", operators_data[(int)node->arg.value].op_sym);
@@ -146,43 +144,6 @@ void DestroyNode(TreeNode_t *node) {
 
 void DestroyTree(Tree *tree) {
     DestroyNode(tree->root);
-}
-
-
-void LinkLeft(TreeNode_t *node, TreeNode_t *l_node) {
-    if (node->left != NULL) {
-        fprintf(stderr, "You are trying to clay Node to Node, that already have left Node\n");
-        return;
-    }
-    node->left = l_node;
-}
-
-TreeNode_t *UnlinckLeft(TreeNode_t *node) {
-    if (node->left == NULL) {
-        fprintf(stderr, "You are trying to unclay left Node from Node, that already haven't left Node\n");
-        return NULL;
-    }
-    TreeNode_t *deleting_node = node->left;
-    node->left = NULL;
-    return deleting_node;
-}
-
-TreeNode_t *UnlinckRight(TreeNode_t *node) {
-    if (node->right == NULL) {
-        fprintf(stderr, "You are trying to unclay left Node from Node, that already haven't right Node\n");
-        return NULL;
-    }
-    TreeNode_t *deleting_node = node->right;
-    node->right = NULL;
-    return deleting_node;
-}
-
-void LinkRight(TreeNode_t *node, TreeNode_t *r_node) {
-    if (node->right != NULL) {
-        fprintf(stderr, "You are trying to clay Node to Node, that already have right Node\n");
-        return;
-    }
-    node->right = r_node;
 }
 
 static void GraphicInfoDump(TreeNode_t *node, FILE* out_file, uint32_t depth, uint32_t number) {
@@ -210,37 +171,6 @@ static void GraphicInfoDump(TreeNode_t *node, FILE* out_file, uint32_t depth, ui
     fprintf(out_file, "\t{rank = same; %d; a%d}\n", number, depth);
 }
 
-void NodeGraphicDump(TreeNode_t *node, const char *file_name) {
-    FILE* out_file = fopen(file_name, "w");
-    if (out_file == NULL)
-    {
-        fprintf(stderr, "Can't open file %s\n", file_name);
-        return;
-    }
-    fprintf(out_file, "digraph structs\n");
-    fprintf(out_file, "{\n");
-    fprintf(out_file, "\trankdir = UD;\n");
-    fprintf(out_file, "\t");
-
-    int32_t depth = -1;
-    GetSubTreeDepth(node, 0, &depth);
-    printf("%d", depth);
-    for (int i = 0; i < depth + 1; i++) {
-        fprintf(out_file, "\ta%d[fillcolor = transparent, color = transparent, label = \"\"]\n", i);
-    }
-    fprintf(out_file, "\t");
-    for (int i = 0; i < depth; i++) {
-        fprintf(out_file, "a%d->", i);
-    }
-    fprintf(out_file, "a%d[color = transparent];\n", depth);
-    GraphicInfoDump(node, out_file, 0, 0);
-
-    fprintf(out_file, "\n}\n");
-    fclose(out_file);
-}
-
-
-
 void GetSubTreeDepth(const TreeNode_t *node, int32_t depth, int32_t* max_depth) {
     if (depth > *max_depth) *max_depth = depth;
     if (node->left != NULL) {
@@ -252,8 +182,8 @@ void GetSubTreeDepth(const TreeNode_t *node, int32_t depth, int32_t* max_depth) 
 }
 
 
-void TreeGDToNewFile(TreeNode_t *node) {
-    char dot_file_name[FILE_NAME_LENGTH] = {};
+void SaveGraphicDump(TreeNode_t *node) {
+    char dot_file_name[FILE_NAME_LEN] = {};
     time_t now = time(NULL);
     
     SetDOTFileName(dot_file_name, now);
@@ -298,14 +228,13 @@ void TreeGDToNewFile(TreeNode_t *node) {
 void SetDOTFileName(char *file_name, time_t now) {
 
     struct tm *cur_t = localtime(&now);
-    snprintf(file_name, FILE_MAX_LEN , "Log/%d.%d.%d_%d.%d.%d.dot", cur_t->tm_hour, cur_t->tm_min, cur_t->tm_sec, cur_t->tm_mday, cur_t->tm_mon + 1, cur_t->tm_year + 1900);
+    snprintf(file_name, FILE_NAME_LEN , "Log/%d.%d.%d_%d.%d.%d.dot", cur_t->tm_hour, cur_t->tm_min, cur_t->tm_sec, cur_t->tm_mday, cur_t->tm_mon + 1, cur_t->tm_year + 1900);
     
 }
 
 
 char *SystemCallArg(const char *dot_file, const char *svg_file) {
-    // TODO: snprintf DONE
-    int32_t size_arg = strlen(dot_file) + strlen(svg_file) + FILE_MAX_LEN;
+    int32_t size_arg = strlen(dot_file) + strlen(svg_file) + FILE_NAME_LEN;
 
     char *arg = calloc(size_arg, sizeof(char));
     snprintf(arg, size_arg, "dot -Tsvg %s -o %s", dot_file, svg_file);
@@ -390,7 +319,7 @@ static TreeNode_t *ReadPrefixMakeTree(char **data, uint32_t *index) {
             DestroyNode(node);
             return NULL;
         }
-        LinkLeft(node, l_node);
+        node->left = l_node;
         
         (*index)++;
         buff_p = data[*index];
@@ -405,7 +334,7 @@ static TreeNode_t *ReadPrefixMakeTree(char **data, uint32_t *index) {
                 DestroyNode(node);
                 return NULL;
             }
-            LinkRight(node, r_node);
+            node->right = r_node;
             (*index)++;
             buff_p = data[*index];
             while (buff_p[0] == ' ') buff_p++;
@@ -426,7 +355,6 @@ static TreeNode_t *ReadPrefixMakeTree(char **data, uint32_t *index) {
 
  void ReadPrefixFromFile(Tree *tree, const char *output_file) {
     ReadReturn RR = ReadFromFile(output_file);
-    // FIXME: check return DONE
     int words_amount = CountStringsAndSetEnds(RR.p, RR.size);
     if (words_amount == -1) {
         fprintf(stderr, "Can't count strings (file is wrong)\n");
@@ -449,7 +377,7 @@ static TreeNode_t *ReadPrefixMakeTree(char **data, uint32_t *index) {
     free(data);
     free(RR.p);
     
-    SetRoot(tree, node);
+    tree->root = node;
     //return tree;
     //return tree;
 }
@@ -519,7 +447,7 @@ node_arg DeterminateType(const char *value) {
         return arg;
     }
     
-    for (int i = 0; i < OPERATORS_AMOUNT; i++) {
+    for (size_t i = 0; i < COUNT_OF(operators_data); i++) {
         if (value[0] == operators_data[i].op_sym || strcmp(value, operators_data[i].full_op) == 0) {
             //printf("%d %s\n", operators_data[i].op_num, value);
             node_arg arg = {operators_data[i].op_num, OP_T};
@@ -538,11 +466,7 @@ node_arg DeterminateType(const char *value) {
     return arg;
 }
 
-// static int32_t DeleteBrackets(const TreeNode_t *node){
-//     return (node->left != NULL || node->right != NULL);
-// }
-
-static void InfixTexPrintFile(const TreeNode_t *node, FILE *out_file, int16_t bracket_need) {
+static void InfixTexPrintFile(const TreeNode_t *node, FILE *out_file, need_brackets put_brackets) {
     if (node == NULL) return;
     if (node->arg.arg_type == OP_T && operators_data[(int)node->arg.value].op_sym == '/') {
         fprintf(out_file, "\\frac{");
@@ -562,8 +486,13 @@ static void InfixTexPrintFile(const TreeNode_t *node, FILE *out_file, int16_t br
         InfixTexPrintFile(node->left, out_file, NEED);
         fprintf(out_file, ")");
     }
+    else if (node->arg.arg_type == OP_T && (operators_data[(int)node->arg.value].op_sym == 'k')) {
+        fprintf(out_file, "%s(", operators_data[(int)node->arg.value].full_op);
+        InfixTexPrintFile(node->left, out_file, NEED);
+        fprintf(out_file, ")");
+    }
     else {
-        if ((node->left != NULL || node->right != NULL) && bracket_need == NEED) fprintf(out_file, "( ");
+        if ((node->left != NULL || node->right != NULL) && put_brackets == NEED) fprintf(out_file, "( ");
         if (node->left != NULL) {
             if (node->arg.arg_type == OP_T) {
                 if (node->arg.value == IND_PLUS || node->arg.value == IND_MINUS) {
@@ -631,11 +560,11 @@ static void InfixTexPrintFile(const TreeNode_t *node, FILE *out_file, int16_t br
                 InfixTexPrintFile(node->right, out_file, NEED);
             }
         }
-        if ((node->left != NULL || node->right != NULL) && bracket_need == NEED) fprintf(out_file, ") ");
+        if ((node->left != NULL || node->right != NULL) && put_brackets == NEED) fprintf(out_file, ") ");
     }
 }
 
-void CreateFLatexDump(TreeNode_t *node, FILE *tex_out_file, int32_t mode) {
+void CreateFLatexDump(const TreeNode_t *node, FILE *tex_out_file, tex_format mode) {
     assert(tex_out_file != NULL);
 
     if (mode != TEX_ALL && mode != TEX_BEGIN && mode != TEX_END && mode != TEX_EXP && mode != TEX_D_EXP) {
@@ -711,13 +640,12 @@ TreeNode_t *CalculateExpression(TreeNode_t *node, int32_t operator_type) {
             }
             else {
                 fprintf(stderr, "You are trying to /0\n");
-                // DestroyNode(node);
                 return NULL;
             }
         }
         case '^': {
-            if ((node->right->arg.value > 0 && node->left->arg.value == 0) ||
-             (node->left->arg.value < 0 && node->right->arg.value != (int)node->right->arg.value)) {
+            if ((node->right->arg.value > 0 && node->left->arg.value > 0) || (node->right->arg.value > 0 && node->left->arg.value == 0) ||
+             (node->left->arg.value < 0 && node->right->arg.value == (int)node->right->arg.value)) {
                 double val1 = node->left->arg.value;
                 double val2 = node->right->arg.value;
                 DestroyNode(node);
@@ -725,7 +653,6 @@ TreeNode_t *CalculateExpression(TreeNode_t *node, int32_t operator_type) {
             }
             else {
                 fprintf(stderr, "You are trying to %lg^%lg\n", node->left->arg.value, node->right->arg.value);
-                DestroyNode(node);
                 return NULL;
             }
         }
@@ -872,28 +799,19 @@ TreeNode_t *CopyNodes(TreeNode_t *node) {
     }
 }
 
-Tree CopyTree(Tree *tree) {
-    if (tree == NULL || tree->root == NULL) {
-        fprintf(stderr, "CopyTree: you gave NULL tree\n");
-        Tree new_tree = {};
-        return new_tree;
-    }
-    Tree new_tree = {.root = CopyNodes(tree->root)};
-    return new_tree;
-}
 
-int32_t FindVar(TreeNode_t *node) {
+var_found FindVar(const TreeNode_t *node, int32_t ind_diff_var) {
     if (node == NULL) {
         return NOT_FOUND;
     }
-    if (node->arg.arg_type == VAR_T) {
+    if (node->arg.arg_type == VAR_T && (int)node->arg.value == ind_diff_var) {
         return FOUND;
     }
     if (node->left == NULL && node->right == NULL) {
         return NOT_FOUND;
     }
     else if (node->left != NULL && node->right != NULL) {
-        if (FindVar(node->left) == FOUND || FindVar(node->right) == FOUND) {
+        if (FindVar(node->left, ind_diff_var) == FOUND || FindVar(node->right, ind_diff_var) == FOUND) {
             return FOUND;
         }
         else {
@@ -901,7 +819,7 @@ int32_t FindVar(TreeNode_t *node) {
         }
     }
     else if (node->left != NULL) {
-        if (FindVar(node->left) == FOUND) {
+        if (FindVar(node->left, ind_diff_var) == FOUND) {
             return FOUND;
         }
         else {
@@ -909,7 +827,7 @@ int32_t FindVar(TreeNode_t *node) {
         }
     }
     else{
-        if (FindVar(node->right) == FOUND) {
+        if (FindVar(node->right, ind_diff_var) == FOUND) {
             return FOUND;
         }
         else {
@@ -918,7 +836,7 @@ int32_t FindVar(TreeNode_t *node) {
     }
 }
 
-TreeNode_t *DiffNode(TreeNode_t *node, int32_t ind_diff_var) {
+TreeNode_t *DiffNode(const TreeNode_t *node, int32_t ind_diff_var) {
     if (node == NULL) {
         fprintf(stderr, "Node with operator doesn't have daughter nodes\n");
         return NULL;
@@ -937,7 +855,7 @@ TreeNode_t *DiffNode(TreeNode_t *node, int32_t ind_diff_var) {
             }
         }
         case OP_T: {
-            if (operators_data[(int)node->arg.value].op_num >= 0 && operators_data[(int)node->arg.value].op_num < OPERATORS_AMOUNT) {
+            if (operators_data[(int)node->arg.value].op_num >= 0 && operators_data[(int)node->arg.value].op_num < (int32_t)COUNT_OF(operators_data)) {
                 return operators_data[(int)node->arg.value].DiffFunc(node, ind_diff_var);
             }
             else {
@@ -952,7 +870,7 @@ TreeNode_t *DiffNode(TreeNode_t *node, int32_t ind_diff_var) {
     }
 }
 
-TreeNode_t *DiffTree(Tree *tree, FILE *tex_dump_file, int32_t ind_diff_var) {
+TreeNode_t *DiffTree(const Tree *tree, FILE *tex_dump_file, int32_t ind_diff_var) {
     assert(tree != NULL && tree->root != NULL);
 
     assert(tex_dump_file != NULL);
@@ -964,7 +882,7 @@ TreeNode_t *DiffTree(Tree *tree, FILE *tex_dump_file, int32_t ind_diff_var) {
         fprintf(stderr, "DiffTree: tree for differentiation is wrong\n");
         return NULL;
     }
-    //TreeGDToNewFile(get_t);
+    //SaveGraphicDump(get_t);
     
     return get_t;
 }
@@ -973,48 +891,15 @@ void EasyDiffTree() {
     printf("https://go-save.ru/49KMc");
 }
 
+static const char *diff_fun_messages[] = {"Очевидно\n", "Путём нехитрых преобразований получим\n",
+    "Опуская математические подробности\n", "Никто в 3 часа ночи не будет проверять\n", "Используя метод, доказанный на лекции\n",
+    "Вам на лекции докажут\n", "Оставим в качестве упражнения\n", "Вам на семинарах докажут, что\n"};
 
-char *GetFunMessage(){    
-    uint32_t mes_id = rand() % MESSAGES_AMOUNT;
-    switch (mes_id) {
-        case 0: {
-            return "Очевидно\n";
-        }
-        case 1: {
-            return "Путём нехитрых преобразований получим\n";
-        }
-        case 2: {
-            return "Опуская математические подробности\n";
-        }
-        case 3: {
-            return "Никто в 3 часа ночи не будет проверять\n";
-        }
-        case 4: {
-            return "Используя метод, доказанный на лекции\n";
-        }
-        case 5: {
-            return "Вам на лекции докажут\n";
-        }
-        case 6: {
-            return "Оставим в качестве упражнения\n";
-        }
-        default: {
-            return "Неверная генерация сообщения\n";
-        }
-    }
+const char *GetFunMessage(){    
+    uint32_t mes_id = rand() % COUNT_OF(diff_fun_messages);
+    return diff_fun_messages[mes_id];
 }
 
-char *GetNormMessage(){    
-    uint32_t mes_id = rand() % 1;
-    switch (mes_id) {
-        case 0: {
-            return "Вычислим:\n";
-        }
-        default: {
-            return "Неверная генерация сообщения\n";
-        }
-    }
-}
 
 int32_t GetDiffVarInd(const char *var_name) {
     for (int i = 0; i < VARIABLES_AMOUNT; i++) {
@@ -1024,3 +909,50 @@ int32_t GetDiffVarInd(const char *var_name) {
     }
     return ERROR_OUTPUT;
 }
+
+int32_t VarTableInit(table_of_variables *tov, size_t capacity) {
+    tov->var_data = calloc(capacity, sizeof(variable_t));
+
+    if (tov->var_data == NULL) {
+        perror("calloc");
+        return ERROR_OUTPUT;
+    }
+
+    tov->capacity = capacity;
+    tov->size = 0;
+
+    return NORMAL_OUTPUT;
+}
+
+void VarTableAdd(table_of_variables *tov, variable_t elem) {
+    if (tov->size == tov->capacity) {
+        size_t new_capacity = tov->capacity * 2;
+        variable_t *p = realloc(tov->var_data, sizeof(variable_t) * new_capacity);
+        if (p != NULL) {
+            tov->var_data = p;
+            tov->capacity = new_capacity;
+        }
+        else {
+            perror("realloc");
+            return;
+        }
+    }
+    tov->var_data[tov->size + 1] = elem;
+    tov->size++;
+}
+
+int32_t VarTableFind(const table_of_variables* tov, variable_t elem) {
+    for (size_t i = 0; i < tov->size; i++) {
+        if (tov->var_data[i].value == elem.value && strcmp(tov->var_data->var_name, elem.var_name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// void FullTable(TreeNode_t *node, table_of_variables *tov) {
+//     if (node->arg.arg_type == VAR_T) {
+//         variable_t var = {node->arg.};
+//         if (VarTableFind(tov, node->arg))
+//     }
+// }

@@ -2,6 +2,7 @@
 #include "calculatorlib.h"
 #include "colors.h"
 #include "assert.h"
+#include "difflib.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -26,8 +27,8 @@ TreeNode_t *GetG(const char *str){
     p = 0;
 
     TreeNode_t *get_node = GetE();
-    if (s[p] != '$') {
-        SyntaxError(p, "expected '$'");
+    if (s[p] != '\0') {
+        SyntaxError(p, "expected '\\0'");
         DestroyNode(get_node);
         return NULL;
     }
@@ -68,12 +69,12 @@ TreeNode_t *GetE() {
 }
 
 TreeNode_t *GetT() {
-    TreeNode_t *main_node = GetP();
+    TreeNode_t *main_node = GetS();
     while (s[p] == '*' || s[p] == '/') {
         int op = s[p];
         //int save_p = p;
         p++;
-        TreeNode_t *get_node = GetP();
+        TreeNode_t *get_node = GetS();
         if (op == '*') {
             TreeNode_t *new_node = CreateNodeLR(IND_MULTIPLY, OP_T, main_node, get_node);
             main_node = new_node;
@@ -125,4 +126,26 @@ TreeNode_t *GetV() {
     SyntaxError(p - offset, "unknown var");
     free(var);
     return NULL;
+}
+
+TreeNode_t *GetS() {
+    TreeNode_t *main_node = GetP();
+    int flag = 0;
+    TreeNode_t *curr_node = main_node;
+    while (s[p] == '^') {
+        p++;
+        TreeNode_t *get_node = GetP();
+        if (flag == 0) {
+            main_node = CreateNodeLR(IND_POW, OP_T, curr_node, get_node);
+            curr_node = main_node;
+            flag = 1;
+        }
+        else {
+            TreeNode_t *new_node = CreateNodeLR(IND_POW, OP_T, curr_node->right, get_node);
+            curr_node->right = new_node;
+            curr_node = curr_node->right;
+        }
+    }
+    SaveGraphicDump(main_node);
+    return main_node;
 }
